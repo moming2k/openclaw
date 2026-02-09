@@ -221,6 +221,13 @@ export const icons = {
   circle: html`
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /></svg>
   `,
+  kanban: html`
+    <svg viewBox="0 0 24 24">
+      <rect x="3" y="3" width="5" height="16" rx="1" />
+      <rect x="10" y="3" width="5" height="10" rx="1" />
+      <rect x="17" y="3" width="5" height="13" rx="1" />
+    </svg>
+  `,
   puzzle: html`
     <svg viewBox="0 0 24 24">
       <path

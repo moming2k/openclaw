@@ -77,6 +77,20 @@ import {
 } from "./app-tool-stream.ts";
 import { resolveInjectedAssistantIdentity } from "./assistant-identity.ts";
 import { loadAssistantIdentity as loadAssistantIdentityInternal } from "./controllers/assistant-identity.ts";
+import { handleBoardCommand, isBoardCommand } from "./controllers/kanban-commands.ts";
+import {
+  addCard as addKanbanCard,
+  advanceCard as advanceKanbanCard,
+  clearDoneCards as clearKanbanDone,
+  deleteCard as deleteKanbanCard,
+  loadKanbanBoard,
+  moveCard as moveKanbanCard,
+  setCardProcessing,
+  updateCard as updateKanbanCard,
+  type KanbanBoard,
+  type KanbanColumn,
+  type KanbanPriority,
+} from "./controllers/kanban.ts";
 import { loadSettings, type UiSettings } from "./storage.ts";
 import { type ChatAttachment, type ChatQueueItem, type CronFormState } from "./ui-types.ts";
 
@@ -263,6 +277,12 @@ export class OpenClawApp extends LitElement {
   };
   @state() logsAutoFollow = true;
   @state() logsTruncated = false;
+  @state() kanbanBoard: KanbanBoard = loadKanbanBoard();
+  @state() kanbanDragCardId: string | null = null;
+  @state() kanbanDragOverColumn: KanbanColumn | null = null;
+  @state() kanbanEditCardId: string | null = null;
+  @state() kanbanFilterColumn: KanbanColumn | "all" = "all";
+  @state() kanbanFilterPriority: KanbanPriority | "all" = "all";
   @state() logsCursor: number | null = null;
   @state() logsLastFetchAt: number | null = null;
   @state() logsLimit = 500;
@@ -507,6 +527,71 @@ export class OpenClawApp extends LitElement {
     const newRatio = Math.max(0.4, Math.min(0.7, ratio));
     this.splitRatio = newRatio;
     this.applySettings({ ...this.settings, splitRatio: newRatio });
+  }
+
+  handleKanbanAddCard(title: string, column: KanbanColumn) {
+    addKanbanCard(this, title, { column });
+  }
+
+  handleKanbanMoveCard(cardId: string, column: KanbanColumn) {
+    moveKanbanCard(this, cardId, column);
+  }
+
+  handleKanbanDeleteCard(cardId: string) {
+    deleteKanbanCard(this, cardId);
+  }
+
+  handleKanbanEditCard(cardId: string | null) {
+    this.kanbanEditCardId = cardId;
+  }
+
+  handleKanbanUpdateCard(cardId: string, patch: Record<string, unknown>) {
+    updateKanbanCard(this, cardId, patch as Parameters<typeof updateKanbanCard>[2]);
+  }
+
+  handleKanbanProcessCard(cardId: string) {
+    const card = this.kanbanBoard.cards.find((c) => c.id === cardId);
+    if (!card) return;
+    moveKanbanCard(this, cardId, "in-progress");
+    setCardProcessing(this, cardId, true);
+    const agentMsg = [
+      `Please work on the following task from the Kanban board:`,
+      ``,
+      `Task: ${card.title}`,
+      card.description ? `Description: ${card.description}` : null,
+      `Priority: ${card.priority}`,
+      ``,
+      `When you are done, let me know so I can advance the card to review.`,
+    ]
+      .filter((line) => line !== null)
+      .join("\n");
+    void this.handleSendChat(agentMsg);
+  }
+
+  handleKanbanAdvanceCard(cardId: string) {
+    advanceKanbanCard(this, cardId);
+  }
+
+  handleKanbanClearDone() {
+    clearKanbanDone(this);
+  }
+
+  /** Intercept /board commands before they go to the agent. Returns true if handled. */
+  handleBoardCommandFromChat(text: string): boolean {
+    if (!isBoardCommand(text)) {
+      return false;
+    }
+    const result = handleBoardCommand(this, text);
+    if (!result.handled) {
+      return false;
+    }
+    if (result.switchToKanban) {
+      this.setTab("kanban");
+    }
+    if (result.agentMessage) {
+      void this.handleSendChat(result.agentMessage);
+    }
+    return true;
   }
 
   render() {

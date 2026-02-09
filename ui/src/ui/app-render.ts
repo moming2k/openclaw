@@ -40,6 +40,11 @@ import {
   saveExecApprovals,
   updateExecApprovalsFormValue,
 } from "./controllers/exec-approvals.ts";
+import {
+  updateCard as updateKanbanCard,
+  type KanbanCard,
+  type KanbanColumn,
+} from "./controllers/kanban.ts";
 import { loadLogs, LogsState } from "./controllers/logs.ts";
 import { loadNodes } from "./controllers/nodes.ts";
 import { loadPresence } from "./controllers/presence.ts";
@@ -63,6 +68,7 @@ import { renderDebug } from "./views/debug.ts";
 import { renderExecApprovalPrompt } from "./views/exec-approval.ts";
 import { renderGatewayUrlConfirmation } from "./views/gateway-url-confirmation.ts";
 import { renderInstances } from "./views/instances.ts";
+import { renderKanban } from "./views/kanban.ts";
 import { renderLogs } from "./views/logs.ts";
 import { renderNodes } from "./views/nodes.ts";
 import { renderOverview } from "./views/overview.ts";
@@ -906,6 +912,43 @@ export function renderApp(state: AppViewState) {
                       : { kind: "gateway" as const };
                   return saveExecApprovals(state, target);
                 },
+              })
+            : nothing
+        }
+
+        ${
+          state.tab === "kanban"
+            ? renderKanban({
+                board: state.kanbanBoard,
+                dragCardId: state.kanbanDragCardId,
+                dragOverColumn: state.kanbanDragOverColumn,
+                editCardId: state.kanbanEditCardId,
+                filterColumn: state.kanbanFilterColumn,
+                filterPriority: state.kanbanFilterPriority,
+                onAddCard: (title, column) => state.handleKanbanAddCard(title, column),
+                onMoveCard: (cardId, column) => state.handleKanbanMoveCard(cardId, column),
+                onDeleteCard: (cardId) => state.handleKanbanDeleteCard(cardId),
+                onEditCard: (cardId) => state.handleKanbanEditCard(cardId),
+                onUpdateCard: (cardId, patch) =>
+                  state.handleKanbanUpdateCard(cardId, patch as Record<string, unknown>),
+                onProcessCard: (cardId) => state.handleKanbanProcessCard(cardId),
+                onAdvanceCard: (cardId) => state.handleKanbanAdvanceCard(cardId),
+                onDragStart: (cardId) => (state.kanbanDragCardId = cardId),
+                onDragOver: (column) => (state.kanbanDragOverColumn = column),
+                onDragEnd: () => {
+                  state.kanbanDragCardId = null;
+                  state.kanbanDragOverColumn = null;
+                },
+                onDrop: (column) => {
+                  if (state.kanbanDragCardId) {
+                    state.handleKanbanMoveCard(state.kanbanDragCardId, column);
+                  }
+                  state.kanbanDragCardId = null;
+                  state.kanbanDragOverColumn = null;
+                },
+                onFilterColumnChange: (col) => (state.kanbanFilterColumn = col),
+                onFilterPriorityChange: (pri) => (state.kanbanFilterPriority = pri),
+                onClearDone: () => state.handleKanbanClearDone(),
               })
             : nothing
         }

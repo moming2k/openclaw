@@ -6,6 +6,7 @@ import { scheduleChatScroll } from "./app-scroll.ts";
 import { setLastActiveSessionKey } from "./app-settings.ts";
 import { resetToolStream } from "./app-tool-stream.ts";
 import { abortChatRun, loadChatHistory, sendChatMessage } from "./controllers/chat.ts";
+import { isBoardCommand } from "./controllers/kanban-commands.ts";
 import { loadSessions } from "./controllers/sessions.ts";
 import { normalizeBasePath } from "./navigation.ts";
 import { generateUUID } from "./uuid.ts";
@@ -178,6 +179,18 @@ export async function handleSendChat(
   if (isChatStopCommand(message)) {
     await handleAbortChat(host);
     return;
+  }
+
+  // Intercept /board commands and route to kanban handler
+  if (messageOverride == null && isBoardCommand(message)) {
+    const app = host as unknown as { handleBoardCommandFromChat: (text: string) => boolean };
+    if (typeof app.handleBoardCommandFromChat === "function") {
+      const handled = app.handleBoardCommandFromChat(message);
+      if (handled) {
+        host.chatMessage = "";
+        return;
+      }
+    }
   }
 
   const refreshSessions = isChatResetCommand(message);
