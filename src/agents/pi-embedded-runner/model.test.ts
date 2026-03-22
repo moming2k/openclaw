@@ -207,6 +207,52 @@ describe("resolveModel", () => {
     });
   });
 
+  it("builds an openai forward-compat fallback for gpt-5.4", () => {
+    const templateModel = {
+      id: "gpt-4o",
+      name: "GPT-4o",
+      provider: "openai",
+      api: "openai-responses",
+      baseUrl: "https://api.openai.com/v1",
+      reasoning: false,
+      input: ["text", "image"] as const,
+      cost: { input: 2.5, output: 10, cacheRead: 0.25, cacheWrite: 0 },
+      contextWindow: 128000,
+      maxTokens: 16384,
+    };
+
+    vi.mocked(discoverModels).mockReturnValue({
+      find: vi.fn((provider: string, modelId: string) => {
+        if (provider === "openai" && modelId === "gpt-4o") {
+          return templateModel;
+        }
+        return null;
+      }),
+    } as unknown as ReturnType<typeof discoverModels>);
+
+    const result = resolveModel("openai", "gpt-5.4-2026-03-05", "/tmp/agent");
+
+    expect(result.error).toBeUndefined();
+    expect(result.model).toMatchObject({
+      provider: "openai",
+      id: "gpt-5.4-2026-03-05",
+      api: "openai-responses",
+      baseUrl: "https://api.openai.com/v1",
+    });
+  });
+
+  it("builds a hardcoded fallback for gpt-5.4 when no template found", () => {
+    const result = resolveModel("openai", "gpt-5.4-2026-03-05", "/tmp/agent");
+
+    expect(result.error).toBeUndefined();
+    expect(result.model).toMatchObject({
+      provider: "openai",
+      id: "gpt-5.4-2026-03-05",
+      api: "openai-responses",
+      baseUrl: "https://api.openai.com/v1",
+    });
+  });
+
   it("keeps unknown-model errors for non-gpt-5 openai-codex ids", () => {
     const result = resolveModel("openai-codex", "gpt-4.1-mini", "/tmp/agent");
     expect(result.model).toBeUndefined();

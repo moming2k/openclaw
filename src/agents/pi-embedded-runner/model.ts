@@ -23,6 +23,8 @@ const OPENAI_CODEX_GPT_53_MODEL_ID = "gpt-5.3-codex";
 
 const OPENAI_CODEX_TEMPLATE_MODEL_IDS = ["gpt-5.2-codex"] as const;
 
+const OPENAI_GPT54_TEMPLATE_MODEL_IDS = ["gpt-4o", "gpt-4-turbo"] as const;
+
 // pi-ai's built-in Anthropic catalog can lag behind OpenClaw's defaults/docs.
 // Add forward-compat fallbacks for known-new IDs by cloning an older template model.
 const ANTHROPIC_OPUS_46_MODEL_ID = "claude-opus-4-6";
@@ -62,6 +64,46 @@ function resolveOpenAICodexGpt53FallbackModel(
     provider: normalizedProvider,
     baseUrl: "https://chatgpt.com/backend-api",
     reasoning: true,
+    input: ["text", "image"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: DEFAULT_CONTEXT_TOKENS,
+    maxTokens: DEFAULT_CONTEXT_TOKENS,
+  } as Model<Api>);
+}
+
+function resolveOpenAIGpt54ForwardCompatModel(
+  provider: string,
+  modelId: string,
+  modelRegistry: ModelRegistry,
+): Model<Api> | undefined {
+  const normalizedProvider = normalizeProviderId(provider);
+  const trimmedModelId = modelId.trim();
+  if (normalizedProvider !== "openai") {
+    return undefined;
+  }
+  if (!trimmedModelId.toLowerCase().startsWith("gpt-5.4")) {
+    return undefined;
+  }
+
+  for (const templateId of OPENAI_GPT54_TEMPLATE_MODEL_IDS) {
+    const template = modelRegistry.find(normalizedProvider, templateId) as Model<Api> | null;
+    if (!template) {
+      continue;
+    }
+    return normalizeModelCompat({
+      ...template,
+      id: trimmedModelId,
+      name: trimmedModelId,
+    } as Model<Api>);
+  }
+
+  return normalizeModelCompat({
+    id: trimmedModelId,
+    name: trimmedModelId,
+    api: "openai-responses",
+    provider: normalizedProvider,
+    baseUrl: "https://api.openai.com/v1",
+    reasoning: false,
     input: ["text", "image"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: DEFAULT_CONTEXT_TOKENS,
@@ -179,6 +221,14 @@ export function resolveModel(
         authStorage,
         modelRegistry,
       };
+    }
+    const gpt54ForwardCompat = resolveOpenAIGpt54ForwardCompatModel(
+      provider,
+      modelId,
+      modelRegistry,
+    );
+    if (gpt54ForwardCompat) {
+      return { model: gpt54ForwardCompat, authStorage, modelRegistry };
     }
     // Codex gpt-5.3 forward-compat fallback must be checked BEFORE the generic providerCfg fallback.
     // Otherwise, if cfg.models.providers["openai-codex"] is configured, the generic fallback fires
